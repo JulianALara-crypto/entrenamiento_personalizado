@@ -1731,6 +1731,46 @@ def calcular_metricas(
     )
 
 
+def calcular_grasa_weltman_experimental(
+    peso, estatura_cm, sexo, cintura_cm, abdomen_ombligo_cm
+):
+    """Calcula una estimación experimental con ecuaciones de Weltman.
+
+    Estas ecuaciones se desarrollaron para población con obesidad; no deben
+    interpretarse como una ecuación universal ni reemplazar US Navy.
+    Se utiliza el promedio de cintura estrecha y abdomen a nivel del ombligo.
+    Todas las medidas se reciben en centímetros y el peso en kilogramos.
+    """
+    peso = float(peso)
+    estatura_cm = float(estatura_cm)
+    cintura_cm = float(cintura_cm)
+    abdomen_ombligo_cm = float(abdomen_ombligo_cm)
+
+    if min(peso, estatura_cm, cintura_cm, abdomen_ombligo_cm) <= 0:
+        raise ValueError("Peso, estatura, cintura y abdomen deben ser mayores que cero.")
+
+    abdomen_promedio = (cintura_cm + abdomen_ombligo_cm) / 2.0
+
+    if sexo == "Masculino":
+        porcentaje = (
+            0.31457 * abdomen_promedio
+            - 0.10969 * peso
+            + 10.8336
+        )
+    else:
+        porcentaje = (
+            0.11077 * abdomen_promedio
+            - 0.17666 * estatura_cm
+            + 0.14354 * peso
+            + 51.03301
+        )
+
+    if not 3.0 <= porcentaje <= 60.0:
+        return None
+
+    return round(porcentaje, 2)
+
+
 # ============================================================
 # WHATSAPP
 # ============================================================
@@ -3316,22 +3356,34 @@ else:
                     cuello = st.number_input("1. Cuello:", 20.0, 60.0, 38.0)
                     hombros = st.number_input("2. Hombros:", 50.0, 180.0, 110.0)
                     pecho = st.number_input("3. Pecho:", 50.0, 180.0, 95.0)
-                    cintura = st.number_input("4. Cintura / Abdomen:", 40.0, 180.0, 80.0)
-                    cadera = st.number_input("5. Glúteos / Cadera:", 40.0, 180.0, 95.0)
+                    cintura = st.number_input(
+                        "4. Cintura (medida habitual del registro):",
+                        40.0, 180.0, 80.0,
+                        help="Conserva aquí la medida que venías registrando. Se utiliza exactamente igual que antes en el cálculo oficial US Navy."
+                    )
+                    abdomen_ombligo = st.number_input(
+                        "5. Abdomen (a nivel del ombligo):",
+                        40.0, 180.0, 85.0,
+                        help="Mide horizontalmente a la altura del ombligo, al final de una espiración normal, sin comprimir la piel."
+                    )
+                    cadera = st.number_input("6. Glúteos / Cadera:", 40.0, 180.0, 95.0)
 
                 with col_der:
                     titulo_ui("Extremidades (Brazos y Piernas)", "fi-rr-dumbbell", 4, 21)
-                    bicep_der = st.number_input("6. Bícep Derecho:", 15.0, 60.0, 32.0)
-                    bicep_izq = st.number_input("7. Bícep Izquierdo:", 15.0, 60.0, 32.0)
-                    pierna_der = st.number_input("8. Pierna Derecha:", 20.0, 90.0, 55.0)
-                    pierna_izq = st.number_input("9. Pierna Izquierda:", 20.0, 90.0, 55.0)
-                    gemelo_der = st.number_input("10. Gemelo Derecho:", 15.0, 60.0, 35.0)
-                    gemelo_izq = st.number_input("11. Gemelo Izquierdo:", 15.0, 60.0, 35.0)
+                    bicep_der = st.number_input("7. Bícep Derecho:", 15.0, 60.0, 32.0)
+                    bicep_izq = st.number_input("8. Bícep Izquierdo:", 15.0, 60.0, 32.0)
+                    pierna_der = st.number_input("9. Pierna Derecha:", 20.0, 90.0, 55.0)
+                    pierna_izq = st.number_input("10. Pierna Izquierda:", 20.0, 90.0, 55.0)
+                    gemelo_der = st.number_input("11. Gemelo Derecho:", 15.0, 60.0, 35.0)
+                    gemelo_izq = st.number_input("12. Gemelo Izquierdo:", 15.0, 60.0, 35.0)
 
                 if st.form_submit_button("Guardar Evaluación"):
                     try:
                         imc, grasa, cals, edad_bio = calcular_metricas(
                             peso, estatura, edad, sexo, cuello, cintura, cadera, meta
+                        )
+                        grasa_weltman = calcular_grasa_weltman_experimental(
+                            peso, estatura, sexo, cintura, abdomen_ombligo
                         )
 
                         if imc < 10 or imc > 60:
@@ -3423,9 +3475,27 @@ else:
 
                         r1, r2, r3, r4 = st.columns(4)
                         r1.metric("IMC", f"{imc:.2f}")
-                        r2.metric("% Grasa Estimada", f"{grasa:.2f}%")
+                        r2.metric("% Grasa Estimada · US Navy", f"{grasa:.2f}%")
                         r3.metric("Calorías Recomendadas", f"{cals} kcal")
                         r4.metric("Edad Metabólica", f"{edad_bio} años")
+
+                        st.markdown("#### Comparación experimental de porcentaje de grasa")
+                        if grasa_weltman is not None:
+                            w1, w2, w3 = st.columns(3)
+                            w1.metric("Weltman · experimental", f"{grasa_weltman:.2f}%")
+                            w2.metric("Diferencia frente a US Navy", f"{grasa_weltman - grasa:+.2f} puntos")
+                            w3.metric("Abdomen promedio usado", f"{(cintura + abdomen_ombligo) / 2:.1f} cm")
+                        else:
+                            st.warning(
+                                "No se muestra el resultado experimental de Weltman porque quedó fuera del rango de control (3–60%). "
+                                "Revisa las medidas ingresadas."
+                            )
+                        st.caption(
+                            "Weltman se presenta únicamente como referencia experimental: estas ecuaciones se desarrollaron "
+                            "en población con obesidad y no son aplicables universalmente. No modifica el porcentaje oficial, "
+                            "la edad metabólica, las calorías ni los datos históricos. El resultado experimental no se guarda "
+                            "en Google Sheets; el registro oficial continúa usando US Navy."
+                        )
 
                         # Generar las tres imágenes inmediatamente después de guardar.
                         fila_imagenes = dict(datos_medidas)
